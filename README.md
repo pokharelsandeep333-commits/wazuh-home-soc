@@ -17,6 +17,7 @@
 ![nginx](https://img.shields.io/badge/nginx-access%20logs-009639?style=flat-square&logo=nginx&logoColor=white)
 ![Cloudflare](https://img.shields.io/badge/Cloudflare-proxy-F38020?style=flat-square&logo=cloudflare&logoColor=white)
 ![Discord](https://img.shields.io/badge/Discord-alerts-5865F2?style=flat-square&logo=discord&logoColor=white)
+![Hermes Agent](https://img.shields.io/badge/Hermes%20Agent-AI%20triage-6E56CF?style=flat-square)
 ![Uptime Kuma](https://img.shields.io/badge/Uptime%20Kuma-dead--man's%20switch-5CDD8B?style=flat-square&logo=uptimekuma&logoColor=white)
 
 | 42 | 52 / 52 | 3 | 53% → 65% | 0 |
@@ -57,6 +58,7 @@ flowchart LR
     end
     subgraph AWS["AWS EC2, no inbound rules"]
         W["Wazuh manager + indexer + dashboard<br/>(Docker)"]
+        H["Hermes<br/>AI agent"]
     end
     S1 -- "Tailscale: TCP 1514 only" --> W
     S2 -- "Tailscale: TCP 1514 only" --> W
@@ -64,6 +66,8 @@ flowchart LR
     W -. "blocked" .-x S1
     W -- "health report every 5 min" --> K
     W -- "level ≥ 10" --> D["Discord alerts"]
+    W -- "new alerts" --> H
+    H -- "only when it matters" --> T["Telegram"]
     K -- "Wazuh is down" --> D
     W -- "encrypted daily backup" --> R["Cloudflare R2"]
 ```
@@ -92,6 +96,7 @@ The [Tailscale policy](tailscale/policy.hujson) is written so that a hacked mach
 | Containers | Docker events on both servers: `docker exec`, shells inside containers, containers destroyed |
 | Vulnerabilities | Host package CVE scanning, tuned so unfixable kernel CVEs don't flood my phone |
 | Notifications | Discord message for every alert at level 10 or above |
+| AI triage | An AI agent reads the new alerts and messages me on Telegram only when something needs me. The job that reads them can't run commands, because attackers write part of that text ([how](docs/10-ai-triage.md)) |
 | Who watches the watcher | A health check every 5 minutes reports to Uptime Kuma in another cloud. If Wazuh breaks or the whole server disappears, Kuma tells me |
 | Backups | Daily, encrypted, outside AWS. Tested by destroying the server and restoring it: 99 of 99 files, working again in about 6.5 minutes |
 
@@ -189,6 +194,7 @@ Follow the docs in order. For a cloud server instead of a machine at home, read 
 7. [The watcher, dead-man's switch and moving the SIEM](docs/07-watcher-and-migration.md)
 8. [Troubleshooting](docs/08-troubleshooting.md)
 9. [Wazuh on AWS](docs/09-wazuh-on-aws.md): Terraform, running hours, backup and a tested rebuild
+10. [AI triage](docs/10-ai-triage.md) (optional): an agent that reads the alerts
 
 Parts are specific to my machines and the docs say so: the home version is Windows with WSL2, one server runs Ubuntu 26.04, and the container names in the tuning rules are examples to replace.
 
@@ -204,10 +210,11 @@ Parts are specific to my machines and the docs say so: the home version is Windo
 │   └── tests/                       52 logtest cases + runner
 ├── scripts/
 │   ├── server/                      agent install, web logs, Docker listener, CIS batches, sudo.log rotation
+│   ├── hermes/                      AI triage: alert script, prompt, 30 tests
 │   ├── manager/                     rule deploy, watcher + systemd units, Discord and AWS secret helpers
 │   └── windows/                     CIS Windows 11 hardening
 ├── aws/wazuh-cloudtrail-reader.yaml read-only IAM user (CloudFormation)
-└── docs/                            the nine guides
+└── docs/                            the ten guides
 ```
 
 </details>
@@ -217,6 +224,7 @@ Parts are specific to my machines and the docs say so: the home version is Windo
 - A home lab watching three machines, and I'm the only one on call.
 - The Wazuh server runs 10 hours a day to save money: about $35 a month instead of $78, paid from AWS credits. Nothing alerts while it's off, and some events from those hours are lost.
 - Vulnerability scanning covers host packages, not software inside Docker images. Image scanning is next.
+- The AI triage is new (January 2027), so I can't say yet how often it's right. Discord doesn't depend on it.
 - Wazuh has no CIS policy yet for Ubuntu 26.04, so the DNS server has no hardening score.
 
 ## How I built it

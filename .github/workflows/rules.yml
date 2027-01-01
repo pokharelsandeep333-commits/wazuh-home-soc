@@ -1,6 +1,6 @@
 # Loads the custom rules into a clean Wazuh 4.14.12 manager, validates the whole ruleset with
 # wazuh-analysisd -t, then replays wazuh/tests/cases.json through wazuh-logtest.
-# Also lints the shell scripts. No secrets are used.
+# Also tests the AI triage script and lints the shell scripts. No secrets are used.
 name: Rule tests
 
 on:
@@ -68,6 +68,16 @@ jobs:
       - name: Manager log on failure
         if: failure()
         run: docker exec "$M" tail -n 60 /var/ossec/logs/ossec.log || true
+
+  ai-triage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the alert script with made-up alerts
+        run: python3 scripts/hermes/test_wazuh_alerts.py scripts/hermes/wazuh-alerts.py
 
   shellcheck:
     runs-on: ubuntu-24.04

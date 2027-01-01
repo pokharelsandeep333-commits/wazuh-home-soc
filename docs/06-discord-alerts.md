@@ -38,6 +38,8 @@ Two gotchas from debugging it:
 
 Before picking 10, I counted alerts at level 10+ on a heavy testing day: 13. A normal day is my own root logins plus the occasional scanner. After the tuning in [04-detections.md](04-detections.md), it was about 0-2 pings a day.
 
+An AI agent now reads the lower levels too and messages me on Telegram when one matters ([10](10-ai-triage.md)).
+
 ## Notes
 
 - Alert contents (IPs, usernames, paths) are stored by Discord, a third party. Fine for a home lab with a private server; think twice for anything else.
