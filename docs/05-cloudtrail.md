@@ -1,5 +1,7 @@
 # 5. AWS CloudTrail
 
+> Optional. I ran this from October to December 2026 and removed it when I wound that AWS account down. The steps and the rules worked as written, and the rules are still tested in CI.
+
 The agents see inside the servers. CloudTrail records the **AWS account itself**: console logins, IAM changes, security-group edits, instances launched, logging stopped. Someone with stolen AWS credentials never touches SSH, so without this the SOC is blind to account takeover.
 
 ```
@@ -26,7 +28,7 @@ aws cloudformation deploy --template-file aws/wazuh-cloudtrail-reader.yaml \
 
 [aws/wazuh-cloudtrail-reader.yaml](../aws/wazuh-cloudtrail-reader.yaml) creates user `wazuh-cloudtrail-reader` with no console access, `s3:ListBucket` on the bucket and `s3:GetObject` only on `AWSLogs/<your account ID>/*`. That's tighter than Wazuh's sample policy, which grants the whole bucket. Deleting the stack removes both cleanly.
 
-The manager runs at home, not on EC2, so it can't use an instance role and needs an access key. Least privilege makes a leaked key nearly worthless. Rotate it about every 90 days.
+My manager ran at home, so it couldn't use an instance role and needed an access key. A manager on EC2 in the same account should use its instance role instead, with no key at all. Least privilege makes a leaked key nearly worthless. Rotate it about every 90 days.
 
 ## Step 3: Access key → credentials file
 

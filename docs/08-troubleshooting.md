@@ -55,6 +55,10 @@ Fix: block every address except Tailscale's, and close 1515 after enrollment ([0
 
 **12. `tailnet policy does not permit you to SSH to this node`.** The default SSH rule's `autogroup:self` doesn't cover tagged servers. Add a rule from your login to `tag:server` ([01](01-tailscale.md), step 4).
 
+**24. A tailnet name opens with curl but not in the browser** (`NXDOMAIN`).
+Cause: the browser sends its DNS lookups to a public encrypted DNS service (Chrome's "secure DNS", often set by company policy). That service doesn't know `*.ts.net` names that exist only in your tailnet.
+Fix: turn secure DNS off for the browser, or add the name and its Tailscale IP to the hosts file, then restart the browser. Test in the browser you'll use, not only with curl.
+
 ## Detections
 
 **13. Rule never fires though the regex is right.** For web rules: a 2xx/3xx lands on 31108, 4xx on 31101, 5xx on 31120. Hang the rule off all of them, not just 31100.
@@ -66,6 +70,9 @@ Fix: block every address except Tailscale's, and close 1515 after enrollment ([0
 **16. CloudTrail alerts missing in the dashboard.** They belong to agent 000. Unpin any agent filter.
 
 **17. Discord silent though Wazuh says "sent".** See [06-discord-alerts.md](06-discord-alerts.md): `{"ts": null}`.
+
+**25. Low-level noise nobody noticed: 231,569 alerts in four weeks.** Two new containers had healthchecks and no tuning rule. Level 3 never pages, so nothing complained.
+Fix: rules 100115 and 100116. Once a month, count alerts by rule ID: the dashboard shows the top ones in seconds.
 
 ## Scripting over SSH
 

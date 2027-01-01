@@ -1,5 +1,5 @@
 <!--
-  Home SOC custom DETECTION rules (Wazuh 4.14.9).
+  Home SOC custom DETECTION rules (Wazuh 4.14.12).
   Deploy to the manager at /var/ossec/etc/rules/home_soc_detections.xml (see docs/04-detections.md).
   Custom IDs: 100100-100199 = tuning (home_soc_tuning.xml). 100200+ = detections (this file).
   100200-100209 = AWS CloudTrail. 100210-100219 = web. 100220-100229 = Linux audit (CIS keys).
@@ -238,8 +238,9 @@
     </mitre>
   </rule>
 
-  <!-- One IP walking a wordlist of secret paths = a scanner. -->
-  <rule id="100212" level="10" frequency="5" timeframe="120">
+  <!-- One IP walking a wordlist of secret paths = a scanner. Level 10 until 2026-12-24, now 8: it fired 180
+       times in one day. 100211 above still pages if a probe gets a 2xx. -->
+  <rule id="100212" level="8" frequency="5" timeframe="120">
     <if_matched_sid>100210</if_matched_sid>
     <same_srcip />
     <description>Web: repeated secrets-file probes from $(srcip) (5+ in 2 min, scanner)</description>

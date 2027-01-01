@@ -1,5 +1,7 @@
 # 7. Who watches the watcher, and moving the SIEM
 
+> This is the home version. Wazuh on AWS has a smaller [health check](09-wazuh-on-aws.md#the-health-check), built on what I learned here.
+
 ## The watcher
 
 Every Discord alert comes **from** Wazuh. When the manager died on my second day (container "Up", every daemon dead, about 6 minutes), nothing told me. The check has to run outside Wazuh.
@@ -38,7 +40,7 @@ The watcher runs on the Wazuh host, so it can't report that host going offline. 
 
 Proof it works: the push monitor existed for 29 minutes before I wired the watcher to it. Kuma reported it offline, then "is up!" the moment the first push arrived.
 
-What's still uncovered: both machines down at once. An external service like Healthchecks.io would cover that.
+What was still uncovered: both machines down at once. An external service like Healthchecks.io would cover that.
 
 ## Moving the SIEM to new hardware
 
@@ -50,8 +52,10 @@ My first host was my daily laptop: it slept, rebooted for updates, and was nearl
 4. Firewall rule for 1514 from Tailscale only ([02-wazuh-deploy.md](02-wazuh-deploy.md), part D), then `docker compose up -d`.
 5. Tailscale policy: add a grant and tests for the new host.
 6. Re-point each agent: [scripts/server/agent-repoint.sh](../scripts/server/agent-repoint.sh) changes `<address>` and restarts. **No re-enrollment.** The agents buffer events while the manager is away.
-7. End-to-end test: probes → 100212 → Discord, CloudTrail fetch, Docker listener.
+7. End-to-end test: an alert at level 10 or above → Discord, CloudTrail fetch, Docker listener.
 8. **Delete the migration bundles on both machines**: they contain passwords, certificate keys, the webhook and the AWS key.
 9. Remove the old host from the Tailscale policy, verify the servers can no longer reach it, then retire the old copy.
 
 My downtime was about 12 minutes, with nothing lost.
+
+For the second move, to AWS, I did the opposite: a new manager with new keys, and the old one deleted last ([why and how](09-wazuh-on-aws.md#moving-the-agents)).

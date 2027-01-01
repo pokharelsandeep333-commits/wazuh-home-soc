@@ -1,5 +1,5 @@
 {
-  "_comment": "Each case is one event sent to wazuh-logtest. expect = the rule ID that must win. Cases with the same 'session' share a logtest session (needed for frequency rules like 100212). Rootcheck (100101) and vulnerability (100109) events cannot be replayed through logtest, so they are not here; see docs/04-detections.md for how those were tested. IPs are documentation addresses (RFC 5737).",
+  "_comment": "Each case is one event sent to wazuh-logtest. expect = the rule ID that must win. Cases with the same 'session' share a logtest session (needed for frequency rules like 100212). level (optional) = the alert level it must have: 10 and up pages me. repeat (optional) = send the event that many times; the rule must win on the last one and not before. Rootcheck (100101) and vulnerability (100109) events cannot be replayed through logtest, so they are not here; see docs/04-detections.md for how those were tested. IPs are documentation addresses (RFC 5737).",
   "cases": [
     {"name": "web: /.env probe, 404",               "expect": "100210", "log_format": "syslog", "location": "/var/log/nginx/access.log",
      "event": "203.0.113.10 - - [09/Oct/2026:14:00:00 +0000] \"GET /.env HTTP/1.1\" 404 153 \"-\" \"curl/8.5.0\""},
@@ -24,8 +24,20 @@
      "event": "198.51.100.20 - - [09/Oct/2026:15:00:02 +0000] \"GET /.git/config HTTP/1.1\" 404 153 \"-\" \"scanner\""},
     {"name": "scanner: probe 4 of 5", "session": "scan", "expect": "100210", "log_format": "syslog", "location": "/var/log/nginx/access.log",
      "event": "198.51.100.20 - - [09/Oct/2026:15:00:03 +0000] \"GET /.aws/credentials HTTP/1.1\" 404 153 \"-\" \"scanner\""},
-    {"name": "scanner: probe 5 of 5 escalates",  "session": "scan", "expect": "100212", "log_format": "syslog", "location": "/var/log/nginx/access.log",
+    {"name": "scanner: probe 5 of 5 escalates",  "level": 8, "session": "scan", "expect": "100212", "log_format": "syslog", "location": "/var/log/nginx/access.log",
      "event": "198.51.100.20 - - [09/Oct/2026:15:00:04 +0000] \"GET /.htpasswd HTTP/1.1\" 404 153 \"-\" \"scanner\""},
+
+    {"name": "scanner: a later probe answered 200 still pages", "level": 12, "session": "scan", "expect": "100211", "log_format": "syslog", "location": "/var/log/nginx/access.log",
+     "event": "198.51.100.20 - - [24/Dec/2026:15:00:05 +0000] \"GET /.env HTTP/1.1\" 200 153 \"-\" \"scanner\""},
+
+    {"name": "flood: 14x 404 from one IP, no page", "level": 8, "repeat": 14, "session": "flood404", "expect": "31151", "log_format": "syslog", "location": "/var/log/nginx/access.log",
+     "event": "198.51.100.21 - - [24/Dec/2026:15:00:10 +0000] \"GET /old-page HTTP/1.1\" 404 153 \"-\" \"scanner\""},
+    {"name": "flood: 8x SQL injection from one IP, no page", "level": 8, "repeat": 8, "session": "floodsqli", "expect": "31152", "log_format": "syslog", "location": "/var/log/nginx/access.log",
+     "event": "198.51.100.22 - - [24/Dec/2026:15:00:20 +0000] \"GET /?id=1+union+select+null,null HTTP/1.1\" 404 153 \"-\" \"scanner\""},
+    {"name": "flood: 10x path traversal from one IP, no page", "level": 8, "repeat": 10, "session": "floodpath", "expect": "31153", "log_format": "syslog", "location": "/var/log/nginx/access.log",
+     "event": "198.51.100.23 - - [24/Dec/2026:15:00:30 +0000] \"GET /?file=../../etc/passwd HTTP/1.1\" 404 153 \"-\" \"scanner\""},
+    {"name": "flood: 10x XSS from one IP, no page", "level": 8, "repeat": 10, "session": "floodxss", "expect": "31154", "log_format": "syslog", "location": "/var/log/nginx/access.log",
+     "event": "198.51.100.24 - - [24/Dec/2026:15:00:40 +0000] \"GET /?q=%3Cscript%3Ealert(1) HTTP/1.1\" 404 153 \"-\" \"scanner\""},
 
     {"name": "apparmor: benign who -> /etc/passwd", "expect": "100100", "log_format": "syslog", "location": "/var/log/syslog",
      "event": "Oct  9 14:19:09 dnsserver kernel: audit: type=1400 audit(1791572349.123:456): apparmor=\"DENIED\" operation=\"open\" class=\"file\" profile=\"who\" name=\"/etc/passwd\" pid=16069 comm=\"who\" requested_mask=\"r\" denied_mask=\"r\" fsuid=0 ouid=0"},
@@ -70,6 +82,16 @@
      "event": "{\"integration\":\"docker\",\"docker\":{\"Type\":\"container\",\"Action\":\"exec_start: wget -q --spider http://127.0.0.1/ \",\"Actor\":{\"ID\":\"0123456789b2\",\"Attributes\":{\"name\":\"webapp_nextjs\",\"image\":\"node:24-slim\"}},\"scope\":\"local\",\"time\":1791572555}}"},
     {"name": "docker NEGATIVE: other node command in the Next.js container", "expect": "87907", "log_format": "json", "location": "Wazuh-Docker",
      "event": "{\"integration\":\"docker\",\"docker\":{\"Type\":\"container\",\"Action\":\"exec_start: node -e console.log(1) \",\"Actor\":{\"ID\":\"0123456789b2\",\"Attributes\":{\"name\":\"webapp_nextjs\",\"image\":\"node:24-slim\"}},\"scope\":\"local\",\"time\":1791572556}}"},
+    {"name": "docker: AdGuard Home healthcheck with && in it (silenced)", "expect": "100114", "log_format": "json", "location": "Wazuh-Docker",
+     "event": "{\"integration\":\"docker\",\"docker\":{\"Type\":\"container\",\"Action\":\"exec_start: /bin/sh -c nslookup -timeout=3 healthcheck.adguardhome.test. 127.0.0.1 && wget -q -T 3 -O /dev/null http://127.0.0.1/login.html \",\"Actor\":{\"ID\":\"0123456789c1\",\"Attributes\":{\"name\":\"adguardhome\",\"image\":\"adguard/adguardhome\"}},\"scope\":\"local\",\"time\":1798124400}}"},
+    {"name": "docker: API Redis healthcheck (silenced)", "expect": "100115", "log_format": "json", "location": "Wazuh-Docker",
+     "event": "{\"integration\":\"docker\",\"docker\":{\"Type\":\"container\",\"Action\":\"exec_start: redis-cli ping \",\"Actor\":{\"ID\":\"0123456789c2\",\"Attributes\":{\"name\":\"webapp-api-redis-1\",\"image\":\"redis:8\"}},\"scope\":\"local\",\"time\":1798124400}}"},
+    {"name": "docker: API readiness check (silenced)", "expect": "100116", "log_format": "json", "location": "Wazuh-Docker",
+     "event": "{\"integration\":\"docker\",\"docker\":{\"Type\":\"container\",\"Action\":\"exec_start: node -e fetch('http://127.0.0.1:3001/readyz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1)) \",\"Actor\":{\"ID\":\"0123456789c3\",\"Attributes\":{\"name\":\"webapp_api\",\"image\":\"node:24-slim\"}},\"scope\":\"local\",\"time\":1798124400}}"},
+    {"name": "docker NEGATIVE: extra command after the AdGuard Home check", "expect": "87907", "log_format": "json", "location": "Wazuh-Docker",
+     "event": "{\"integration\":\"docker\",\"docker\":{\"Type\":\"container\",\"Action\":\"exec_start: /bin/sh -c nslookup -timeout=3 healthcheck.adguardhome.test. 127.0.0.1 && wget -q -T 3 -O /dev/null http://127.0.0.1/login.html ; id \",\"Actor\":{\"ID\":\"0123456789c1\",\"Attributes\":{\"name\":\"adguardhome\",\"image\":\"adguard/adguardhome\"}},\"scope\":\"local\",\"time\":1798124400}}"},
+    {"name": "docker NEGATIVE: the API's check in the Redis container", "expect": "87907", "log_format": "json", "location": "Wazuh-Docker",
+     "event": "{\"integration\":\"docker\",\"docker\":{\"Type\":\"container\",\"Action\":\"exec_start: node -e fetch('http://127.0.0.1:3001/readyz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1)) \",\"Actor\":{\"ID\":\"0123456789c2\",\"Attributes\":{\"name\":\"webapp-api-redis-1\",\"image\":\"redis:8\"}},\"scope\":\"local\",\"time\":1798124400}}"},
 
     {"name": "aws: root console login", "expect": "100200", "log_format": "json", "location": "Wazuh-AWS",
      "event": "{\"integration\":\"aws\",\"aws\":{\"source\":\"cloudtrail\",\"eventVersion\":\"1.11\",\"eventSource\":\"signin.amazonaws.com\",\"eventName\":\"ConsoleLogin\",\"awsRegion\":\"us-east-1\",\"sourceIPAddress\":\"203.0.113.30\",\"userIdentity\":{\"type\":\"Root\",\"accountId\":\"111122223333\"},\"responseElements\":{\"ConsoleLogin\":\"Success\"},\"additionalEventData\":{\"MFAUsed\":\"Yes\"}}}"},
