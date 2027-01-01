@@ -15,7 +15,7 @@ docker cp wazuh/tests/. single-node-wazuh.manager-1:/tmp/home-soc-tests/
 docker exec single-node-wazuh.manager-1 /var/ossec/framework/python/bin/python3 /tmp/home-soc-tests/run_logtest.py
 ```
 
-The same test suite runs in CI against a clean `wazuh/wazuh-manager:4.14.9` container on every push ([.github/workflows/rules.yml](../.github/workflows/rules.yml)). Most cases come in pairs: the event a rule should catch or silence, and a similar one that must **still** alert. Rootcheck and vulnerability events can't be replayed through logtest, so 100101 and 100109 are covered by the notes below instead.
+The same test suite runs in CI against a clean `wazuh/wazuh-manager:4.14.12` container on every push ([.github/workflows/rules.yml](../.github/workflows/rules.yml)). Most cases come in pairs: the event a rule should catch or silence, and a similar one that must **still** alert. Where the level decides whether I get paged, the case checks the level too. Rootcheck and vulnerability events can't be replayed through logtest, so 100101 and 100109 are covered by the notes below instead.
 
 ## File integrity (FIM)
 
@@ -34,7 +34,7 @@ Wazuh 4.14.8 has no rule for bots requesting `/.env`, `/.git/config` or `/.aws/c
 |---|---|---|
 | 100210 | 8 | Request for a secrets path, any status |
 | 100211 | 12 | Same, but answered **2xx**: the file may have leaked. Check now |
-| 100212 | 10 | 5+ probes from one IP in 120 s: a scanner |
+| 100212 | 8 (10 until December 2026) | 5+ probes from one IP in 120 s: a scanner |
 
 The `if_sid` list matters: a web event first lands on a status rule (31108 for 2xx/3xx, 31101 for 4xx, 31120 for 5xx). A rule hanging only off 31100 never sees them. I copied that list from Wazuh's own SQL-injection rule.
 
@@ -58,6 +58,8 @@ then log in for real and run `sudo useradd -M wazuhtest; sudo userdel wazuhtest`
 
 ## AWS account (CloudTrail)
 
+I ran this from October to December 2026, until I wound that AWS account down. The rules are still loaded and tested.
+
 Setup: [05-cloudtrail.md](05-cloudtrail.md). Rules **100200-100207**: root console login (12), root login without MFA (14), failed root login (10), new IAM user/key/role (10), permission change (10), **AdministratorAccess** granted (12), MFA removed (12), **CloudTrail tampering** (13).
 
 The gap I found: Wazuh only raises CloudTrail events whose names are in `etc/lists/amazon/aws-eventnames`. `DeleteTrail`, `UpdateTrail` and `PutEventSelectors` are **not** in that list, so deleting the trail produced no alert at all. Rule 100207 hangs off the base AWS rule 80200 as well to catch them.
@@ -72,7 +74,9 @@ The audit rules use `auid>=1000 -F auid!=unset` where CIS allows it: human actio
 
 [scripts/server/docker-listener.sh](../scripts/server/docker-listener.sh). Alerts on `docker exec` (87907), shells in containers (87908), destroyed containers (87902), `docker cp` (87910/87911).
 
-Docker runs every HEALTHCHECK as an exec: about **14,000 alerts a day**. Tuning rules 100102-100107 and 100110-100113 each match **one exact command in one exact container**, using PCRE2 `\Q...\E` so the command is literal. The same command in another container, an extra `; id` appended, or a shell still alert. **Replace the container names and commands with yours**: `docker inspect -f '{{json .Config.Healthcheck.Test}}' <container>`.
+Docker runs every HEALTHCHECK as an exec: about **14,000 alerts a day**. Tuning rules 100102-100107 and 100110-100116 each match **one exact command in one exact container**, using PCRE2 `\Q...\E` so the command is literal. The same command in another container, an extra `; id` appended, or a shell still alert. **Replace the container names and commands with yours**: `docker inspect -f '{{json .Config.Healthcheck.Test}}' <container>`.
+
+Add the rule on the day you add the container. I forgot two, and they made 231,569 alerts in four weeks, about 87% of everything that server sent. They were level 3, so nothing paged and I only noticed when I counted.
 
 ## Vulnerability detection
 
@@ -88,16 +92,19 @@ Every tuning rule followed the same steps: find the noisy alert, **prove** it be
 |---|---|---|
 | 100100 | AppArmor `who` denials at every SSH login (Ubuntu 26.04) | 42/42 alerts were the same two reads, timestamps matched SSH logins |
 | 100101 | 58 rootcheck "trojaned binary" alerts on `ls`, `cat`, `chmod`... (Ubuntu 26.04) | All 10 are links to one Rust coreutils binary, byte-for-byte identical to a fresh copy from Ubuntu's archive; Wazuh's string signatures match normal text inside it. Compensating control: FIM on the real binaries ([fim-cargo-bin.sh](../scripts/server/fim-cargo-bin.sh)) |
-| 100102-100107, 100110-100113 | Docker healthcheck execs | `docker inspect` per container, and the exact `docker.Action` text from live 87907 alerts (a CMD-SHELL check arrives as `/bin/sh -c ...`) |
+| 100102-100107, 100110-100116 | Docker healthcheck execs | `docker inspect` per container, and the exact `docker.Action` text from live 87907 alerts (a CMD-SHELL check arrives as `/bin/sh -c ...`) |
 | 100108 | auditd "promiscuous mode" (level 10) on every container restart | 15/15 were `veth*` devices with no logged-in user, one second after Watchtower recreated a container |
-| 31151 overwrite | "Multiple 400s from one IP" paging for every internet scanner | Demoted 10 → 8: still stored, no page. 100211/100212 still page the dangerous case |
+| 31151 overwrite | "Multiple 400s from one IP" paging for every internet scanner | Demoted 10 → 8: still stored, no page. 100211 still pages the dangerous case |
+| 31152, 31153, 31154 overwrites, and 100212 | 228 level 10 alerts in one day from scanners on a public page: SQL injection, path traversal, XSS and secrets-file probes | nginx's access log: they only got a 2xx for the public page and its files. Demoted 10 → 8. A probe that gets a 2xx still pages (100211, level 12) |
 | 100109 | Kernel CVE floods | Both servers already ran the newest kernel |
 
 `wazuh-logtest` can't replay rootcheck events (they're decoded from their own agent queue), so 100101 was tested by running its regex over all 58 real alerts (58/58 matched, 5 negatives still alerted) and by a live rescan (0 new alerts).
 
-Result: Discord went from 44 pings in 2 days to about 0-2 a day, all real.
+Result in October: Discord went from 44 pings in 2 days to about 0-2 a day, all real. In December a public page on the DNS server brought the scanners back, which is why the last row exists.
 
 ## CIS hardening
+
+Measured in October 2026, on the servers I had then.
 
 | Machine | Before | After | Script |
 |---|---|---|---|
@@ -125,4 +132,4 @@ Two checks are **bugs in Wazuh's CIS policy**, not in the server:
 - **35664 (sudo log file)** can never pass via `/etc/sudoers.d`: the file pattern is missing its `r:` prefix, so `\.*` is read as a literal filename. Reported as [wazuh/wazuh#40275](https://github.com/wazuh/wazuh/issues/40275). The same line was copied into the new Ubuntu 26.04 policy.
 - **35755 (audit tools mode)** has inverted logic: compliant mode 755 fails. Already reported as [wazuh/wazuh#31786](https://github.com/wazuh/wazuh/issues/31786).
 
-Wazuh 4.14.8 ships no CIS policy for Ubuntu 26.04, so the DNS server has no score.
+Wazuh ships no CIS policy for Ubuntu 26.04 (still true in 4.14.12), so the DNS server has no score.

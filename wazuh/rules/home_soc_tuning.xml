@@ -1,5 +1,5 @@
 <!--
-  Home SOC tuning rules (Wazuh 4.14.9).
+  Home SOC tuning rules (Wazuh 4.14.12).
   Deploy to the manager at /var/ossec/etc/rules/home_soc_tuning.xml (see docs/04-detections.md).
   Custom IDs: 100100-100199 = tuning (noise suppression). 100200+ = detections.
   Every rule here is scoped as narrowly as possible: the noisy event is silenced, anything similar still alerts.
@@ -111,6 +111,36 @@
     <description>Docker: Uptime Kuma healthcheck exec (uptime-kuma), suppressed</description>
   </rule>
 
+  <!--
+    AdGuard Home's healthcheck on the DNS server: a DNS lookup, then the login page. CMD-SHELL, so it runs
+    through /bin/sh -c. \x26 is an ampersand, which XML can't hold raw.
+  -->
+  <rule id="100114" level="0">
+    <if_sid>87907</if_sid>
+    <field name="docker.Actor.Attributes.name" type="pcre2">^adguardhome$</field>
+    <field name="docker.Action" type="pcre2">^\Qexec_start: /bin/sh -c nslookup -timeout=3 healthcheck.adguardhome.test. 127.0.0.1 \E\x26\x26\Q wget -q -T 3 -O /dev/null http://127.0.0.1/login.html\E\s*$</field>
+    <description>Docker: AdGuard Home healthcheck exec (adguardhome), suppressed</description>
+  </rule>
+
+  <!--
+    A small API and its Redis, added to the web server without a tuning rule. Their two healthchecks made
+    231,569 level 3 alerts in four weeks, about 87 percent of everything that server sent. Level 3 doesn't
+    page, so nobody noticed. When you add a container with a healthcheck, add its rule the same day.
+  -->
+  <rule id="100115" level="0">
+    <if_sid>87907</if_sid>
+    <field name="docker.Actor.Attributes.name" type="pcre2">^webapp-api-redis-1$</field>
+    <field name="docker.Action" type="pcre2">^\Qexec_start: redis-cli ping\E\s*$</field>
+    <description>Docker: API Redis healthcheck exec (webapp-api-redis-1), suppressed</description>
+  </rule>
+
+  <rule id="100116" level="0">
+    <if_sid>87907</if_sid>
+    <field name="docker.Actor.Attributes.name" type="pcre2">^webapp_api$</field>
+    <field name="docker.Action" type="pcre2">^\Qexec_start: node -e fetch('http://127.0.0.1:3001/readyz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\E\s*$</field>
+    <description>Docker: API healthcheck exec (webapp_api), suppressed</description>
+  </rule>
+
 </group>
 
 <group name="web,accesslog,home_soc_tuning,">
@@ -118,9 +148,9 @@
   <!--
     31151 "Multiple web server 400 error codes from same source ip" (level 10) was 6 of 44 Discord pings
     in 2 days. All were internet scanners hitting 404s, and the same scanner often also fired 100212
-    (secrets-file probes, level 10): two pings for one event. 100211/100212 already page for the dangerous
-    case. Generic 404 scanning of a public server is background noise: keep it stored and searchable
-    (level 8), but don't page.
+    (secrets-file probes): two pings for one event. 100211 already pages for the dangerous case.
+    Generic 404 scanning of a public server is background noise: keep it stored and searchable (level 8),
+    but don't page.
     Same rule, same ID, same logic; only level 10 -> 8 (overwrite = full copy of the stock rule, 0245-web_rules.xml).
     Attribution: this rule is copied from the Wazuh ruleset (https://github.com/wazuh/wazuh, ruleset/rules/0245-web_rules.xml,
     v4.14.8), Copyright (C) Wazuh Inc., licensed under GPLv2. Only the level was changed. The rest of this repo is MIT.
@@ -134,6 +164,48 @@
       <id>T1595.002</id>
     </mitre>
     <group>web_scan,recon,pci_dss_6.5,pci_dss_11.4,gdpr_IV_35.7.d,nist_800_53_SA.11,nist_800_53_SI.4,tsc_CC6.6,tsc_CC7.1,tsc_CC8.1,tsc_CC6.1,tsc_CC6.8,tsc_CC7.2,tsc_CC7.3,</group>
+  </rule>
+
+  <!--
+    Scanner floods on a public page: 228 level 10 alerts in one day (100212 x180, 31153 x27, 31154 x20,
+    31152 x1). These rules fire again every few requests while a scan goes on. Checked in nginx's access log:
+    the scanners only got a 2xx for the public page and its files. So level 10 -> 8, like 31151: kept in the
+    dashboard, no Discord ping. 100212 is my own rule, so its level is changed in home_soc_detections.xml.
+    Still pages: 100211 (level 12), a secrets-file probe that got a 2xx.
+    Attribution: 31152, 31153 and 31154 are copied from the Wazuh ruleset (0245-web_rules.xml, v4.14.12),
+    Copyright (C) Wazuh Inc., GPLv2. Only the level was changed. Compare them again at every Wazuh upgrade.
+  -->
+  <rule id="31152" level="8" frequency="8" timeframe="120" overwrite="yes">
+    <if_matched_sid>31103</if_matched_sid>
+    <same_source_ip />
+    <description>Multiple SQL injection attempts from same </description>
+    <description>source ip.</description>
+    <mitre>
+      <id>T1055</id>
+    </mitre>
+    <group>attack,sql_injection,pci_dss_6.5,pci_dss_11.4,pci_dss_6.5.1,gdpr_IV_35.7.d,nist_800_53_SA.11,nist_800_53_SI.4,tsc_CC6.6,tsc_CC7.1,tsc_CC8.1,tsc_CC6.1,tsc_CC6.8,tsc_CC7.2,tsc_CC7.3,</group>
+  </rule>
+
+  <rule id="31153" level="8" frequency="10" timeframe="120" overwrite="yes">
+    <if_matched_sid>31104</if_matched_sid>
+    <same_source_ip />
+    <description>Multiple common web attacks from same source ip.</description>
+    <mitre>
+      <id>T1055</id>
+      <id>T1083</id>
+    </mitre>
+    <group>attack,pci_dss_6.5,pci_dss_11.4,gdpr_IV_35.7.d,nist_800_53_SA.11,nist_800_53_SI.4,tsc_CC6.6,tsc_CC7.1,tsc_CC8.1,tsc_CC6.1,tsc_CC6.8,tsc_CC7.2,tsc_CC7.3,</group>
+  </rule>
+
+  <rule id="31154" level="8" frequency="10" timeframe="120" overwrite="yes">
+    <if_matched_sid>31105</if_matched_sid>
+    <same_source_ip />
+    <description>Multiple XSS (Cross Site Scripting) attempts </description>
+    <description>from same source ip.</description>
+    <mitre>
+      <id>T1059</id>
+    </mitre>
+    <group>attack,pci_dss_6.5,pci_dss_11.4,pci_dss_6.5.7,gdpr_IV_35.7.d,nist_800_53_SA.11,nist_800_53_SI.4,tsc_CC6.6,tsc_CC7.1,tsc_CC8.1,tsc_CC6.1,tsc_CC6.8,tsc_CC7.2,tsc_CC7.3,</group>
   </rule>
 
 </group>

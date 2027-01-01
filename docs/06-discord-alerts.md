@@ -11,7 +11,7 @@ Wazuh has no Discord integration, but Discord exposes a **Slack-compatible endpo
 1. Discord: a private server, a `#wazuh-alerts` channel → Integrations → Webhooks → New Webhook → Copy Webhook URL.
 2. Add [wazuh/manager/ossec-integration-discord.xml](../wazuh/manager/ossec-integration-discord.xml) to `wazuh_manager.conf`, or on Windows run [scripts/manager/set-discord-webhook.ps1](../scripts/manager/set-discord-webhook.ps1) so the URL never appears on screen or in a backup.
 3. `docker compose up -d --force-recreate --no-deps wazuh.manager`. Look for `wazuh-integratord: INFO: Enabling integration for: 'slack'`.
-4. Test: send six requests for `/.env?wazuh-discord-test=N` to one of your servers. Expect 100210 ×5, then **100212** (level 10) and a Discord message.
+4. Test with something at level 10 or above. The SSH brute force from [04](04-detections.md#attack-simulation-only-against-your-own-servers) works: ten logins as a fake user give **5712** (level 10) and a Discord message. (My first test was six `/.env` probes and rule 100212. That rule is level 8 now, so it no longer pings.)
 5. **Confirm the message in Discord itself.** Delete the file you pasted the URL into.
 
 ## The bug: Wazuh said "sent", Discord said 400
@@ -36,7 +36,7 @@ Two gotchas from debugging it:
 
 ## Choosing the level
 
-Before picking 10, I counted alerts at level 10+ on a heavy testing day: 13. A normal day is my own root logins plus the occasional scanner. After the tuning in [04-detections.md](04-detections.md), it's about 0-2 pings a day.
+Before picking 10, I counted alerts at level 10+ on a heavy testing day: 13. A normal day is my own root logins plus the occasional scanner. After the tuning in [04-detections.md](04-detections.md), it was about 0-2 pings a day.
 
 ## Notes
 

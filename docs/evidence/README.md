@@ -1,6 +1,6 @@
 # Evidence
 
-Screenshots from my live Wazuh dashboard. Server names, the browser address bar and the Wazuh API ID are blurred.
+Screenshots from my live Wazuh dashboard. Server names, the browser address bar and the Wazuh API ID are blurred. All of them are from October 2026, when Wazuh ran at home and both servers ran on AWS.
 
 ## CIS hardening on the web server (Oct 9 2026)
 
@@ -24,7 +24,7 @@ The same chain in the dashboard view for the web server: 4 alerts, 3 of them at 
 
 ## Discord alert (Oct 14 2026)
 
-The end-to-end test after moving the SIEM to new hardware: six requests for `/.env` from one IP made rule 100212 (level 10) fire on the DNS server, and Wazuh posted it to the private `#wazuh-alerts` channel. The source IP and agent name are blurred.
+The end-to-end test after moving the SIEM to new hardware: six requests for `/.env` from one IP made rule 100212 (level 10) fire on the DNS server, and Wazuh posted it to the private `#wazuh-alerts` channel. The source IP and agent name are blurred. (The rule is level 8 since December 2026, so it no longer pings.)
 
 <img src="discord-alert-100212.png" alt="Discord message from Wazuh: rule 100212, repeated secrets-file probes, level 10" width="420">
 
